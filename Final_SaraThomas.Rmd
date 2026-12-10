@@ -1,0 +1,173 @@
+---
+title: "Final_SaraThomas"
+author: "Sara Thomas"
+date: "2026-12-10"
+output: html_document
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+The libraries I need
+
+```{r}
+library(tidyverse)
+library(ggrepel)
+```
+
+The files I need
+
+```{r}
+cr <- read_csv('combine_results.csv')
+cs <- read_csv('player_career_successes.csv')
+pp <- read_csv('player_play.csv')
+p <- read_csv('players.csv')
+```
+
+```{r}
+head(p)
+```
+
+```{r}
+sarap1df <- cr %>% inner_join(p, by = "nfl_id") %>% select(nfl_id, combine_position, nfl_position, ngs_college_production_score, ngs_athleticism_score, three_cone)
+```
+
+
+```{r}
+cr <- cr %>% mutate(combine_position = 
+                case_when(combine_position == "WR" ~ "Wide Receiver",           # IN
+                          combine_position == "CB" ~ "Cornerback",
+                          combine_position == "G" ~ "Guard",
+                          combine_position == "T" ~ "Tackle",
+                          combine_position == "DT" ~ "Defensive Tackle",
+                          combine_position == "TE" ~ "Tight End",               # IN
+                          combine_position == "DE" ~ "Defensive End",
+                          combine_position == "OLB" ~ "Outside Linebacker",
+                          combine_position == "SS" ~ "Strong Safety",
+                          combine_position == "FS" ~ "Free Safety",
+                          combine_position == "C" ~ "Center",
+                          combine_position == "NT" ~ "Nose Tackle",
+                          combine_position == "DB" ~ "Defensive Back",          # IN
+                          combine_position == "ILB" ~ "Inside Linebacker",
+                          combine_position == "RB" ~ "Running Back",
+                          combine_position == "MLB" ~ "Middle Linebacker",
+                          combine_position == "FB" ~ "Fullback",
+                          combine_position == "DL" ~ "Defensive Lineman",       # IN
+                          combine_position == "OL" ~ "Offensive Lineman"))      # IN
+```
+
+```{r}
+unique(cr$combine_position)
+```
+
+1. Athleticism Score in the Combine vs. Games Started
+
+```{r}
+inner_join(cr, cs, by = "nfl_id") %>% filter(career_games_active >= 10) %>% 
+  ggplot(aes(x = ngs_athleticism_score, y = career_games_started / career_games_active)) +
+  geom_point() +
+  scale_y_continuous(labels = scales::percent, limits = 0:1) +
+  ggtitle("Does Combine Athleticism Score Predict \nPercentage of Games Started in the NFL?",
+          subtitle = "For athletes with at least 10 games active") +
+  ylab("Percentage of Games Started") +
+  xlab("Athleticism Score") +
+  geom_smooth(method = "lm") +
+  theme_minimal(paper = "#1E1E1E", ink = "white", accent = "green")
+```
+
+Trying out filtering by position really quick
+
+```{r}
+inner_join(sarap1df, cs, by = "nfl_id") %>% filter(career_games_active >= 10, nfl_position == "Tight End") %>% 
+  ggplot(aes(x = ngs_athleticism_score, y = career_games_started / career_games_active)) +
+  geom_point() +
+  scale_y_continuous(labels = scales::percent, limits = 0:1) +
+  ggtitle("Does Combine Athleticism Score Predict \nPercentage of Games Started in the NFL?",
+          subtitle = "For athletes with at least 10 games active") +
+  ylab("Percentage of Games Started") +
+  xlab("Athleticism Score") +
+  geom_smooth(method = "lm") +
+  theme_minimal(paper = "#1E1E1E", ink = "white", accent = "green")
+```
+
+```{r}
+inner_join(sarap1df, cs, by = "nfl_id") %>% filter(career_games_active >= 10) %>% 
+  ggplot(aes(x = ngs_college_production_score, y = career_games_started / career_games_active)) +
+  geom_point() +
+  ggtitle("Does College Production Score Predict \nPercentage of Games Started in the NFL?",
+          subtitle = "For athletes with at least 10 games active") +
+  ylab("Percentage of Games Started") +
+  xlab("College Production Score") +
+  scale_y_continuous(labels = scales::percent, limits = 0:1) +
+  geom_smooth(method = "lm") +
+  theme_minimal(paper = "#1E1E1E", ink = "white", accent = "green")
+```
+
+```{r}
+inner_join(sarap1df, cs, by = "nfl_id") %>% filter(career_games_active >= 10) %>% 
+  ggplot(aes(x = ngs_final_score, y = career_games_started / career_games_active)) +
+  geom_point() +
+  ggtitle("Does Final Score Predict \nPercentage of Games Started in the NFL?",
+          subtitle = "For athletes with at least 10 games active") +
+  ylab("Percentage of Games Started") +
+  xlab("Final Score") +
+  scale_y_continuous(labels = scales::percent, limits = 0:1) +
+  geom_smooth(method = "lm") +
+  theme_minimal(paper = "#1E1E1E", ink = "white", accent = "green")
+```
+
+
+2. 3-Cone Time vs. Target in Receivers 
+
+```{r}
+sp2DF <- pp %>% 
+  filter(lined_up_position == "WR") %>% 
+  group_by(nfl_id) %>% 
+  dplyr::summarize(NFLid = median(nfl_id), 
+                   totalTargets = sum(target), 
+                   careerOffensiveSnaps = (cs %>% filter(nfl_id == NFLid) %>% select(career_offensive_snaps))[[1]], 
+                   careerDefensiveSnaps = (cs %>% filter(nfl_id == NFLid) %>% select(career_defensive_snaps))[[1]],
+                   Ratio = totalTargets / (careerOffensiveSnaps), 
+                   threeConeTime = (cr %>% filter(nfl_id == NFLid) %>% select(three_cone))[[1]]) %>% 
+  select(nfl_id, totalTargets, careerOffensiveSnaps, careerDefensiveSnaps, Ratio, threeConeTime)
+```
+
+```{r}
+sp2DF %>% filter(Ratio <= 1) %>% ggplot(aes(x = threeConeTime, y = Ratio)) +
+  geom_point() +
+  geom_smooth(method = "lm") +
+  scale_y_continuous(labels = scales::percent, limit = 0:1) +
+  theme_minimal(paper = "#1E1E1E", ink = "white", accent = "green") +
+  ggtitle("Does Three Cone Time Help Predict Future Target Percentages?", subtitle = "For wide receivers who submitted three cone times") +
+  xlab("Three Cone Time") +
+  ylab("Percentage of Targets to Career Offensive Snaps")
+```
+
+Getting positions in the game and their abbreviation
+
+```{r}
+positions <- unique(pp$lined_up_position)
+```
+
+Saving what I need for the Shiny Output
+
+```{r}
+# General
+  cr <- read_csv('combine_results.csv')
+  cs <- read_csv('player_career_successes.csv')
+  pp <- read_csv('player_play.csv')
+  # For plot2
+  sp2DF <- pp %>% 
+    filter(lined_up_position == "WR") %>% 
+    group_by(nfl_id) %>% 
+    dplyr::summarize(NFLid = median(nfl_id), 
+                     totalTargets = sum(target), 
+                     careerOffensiveSnaps = (cs %>% filter(nfl_id == NFLid) %>% select(career_offensive_snaps))[[1]], 
+                     careerDefensiveSnaps = (cs %>% filter(nfl_id == NFLid) %>% select(career_defensive_snaps))[[1]],
+                     Ratio = totalTargets / (careerOffensiveSnaps), 
+                     threeConeTime = (cr %>% filter(nfl_id == NFLid) %>% select(three_cone))[[1]]) %>% 
+    select(nfl_id, totalTargets, careerOffensiveSnaps, careerDefensiveSnaps, Ratio, threeConeTime)
+```
+
